@@ -31,27 +31,49 @@ Use this skill whenever helping the user cull, develop, tune AI masks, batch-syn
 
 ---
 
-## Stage 1: Pet Burst Culling — Commercial Delivery Standard (商业宠物摄影交付级选片)
+## Stage 0 (Recommended): Pre-Cull Scene Baseline Sync (选片前按场景基线同步)
 
-1. For large shoots, export thumbnails via `get_photo_preview_files` and stitch labeled contact sheets to cluster bursts (1–3 s gap) and eliminate obvious rejects first.
-2. **Mandatory high-res eye-focus verification**: NEVER award **5 Stars** from small contact-sheet tiles alone. Always inspect every 5-star candidate at `cull` (864 px) or 1:1 `get_photo_detail` to verify razor-sharp eye focus and inspect for background clutter.
-3. Evaluate strictly against **commercial pet photography delivery standards**:
-   - **Zero tolerance for missed eye focus**: Even a hilarious or adorable expression is rejected if focus lands on the hand, nose, ears, or wrapper instead of the pet's eyes.
+Import the entire shoot into one folder as usual—do **not** split into multiple imports. Before culling dark or color-cast RAWs (especially black/dark fur or warm indoor lighting), establish a clean visual baseline so sharp eye catchlights aren't missed:
+
+1. **Logical scene segmentation**: Partition the shoot into lighting/scene segments (e.g., indoor vs. outdoor) using capture time gaps, EXIF shifts (ISO/shutter/WB), or quick previews.
+2. **Lightweight baseline develop**: On the first representative RAW of each segment, apply only neutral white balance, exposure, and gentle `Highlights2012` / `Shadows2012` recovery.
+   - **Leave `Blacks2012` untouched** during batch sync—black-point anchoring depends on each individual frame and is handled in Stage 2.
+3. **Sync per segment**: Use `copy_develop_settings` (or `set_develop_settings_batch`) to sync that baseline across the same lighting segment only, never across different lighting setups.
+
+---
+
+## Stage 1: Two-Pass Pet Burst Culling — Commercial Delivery Standard (两轮递进式商业选片)
+
+Confirm culling strictness when unclear: **Commercial Delivery** (default, balanced keepers) vs. **Portfolio / Best-of-the-Best** (harsher culling, keeping only standout hero portraits).
+
+### Pass 1 — Technical Focus Cull (纯技术汰虚)
+1. **Separate sharpness from aesthetics**: Eliminate soft/missed-focus and motion-blurred frames first so blurry shots with cute expressions never waste comparison time.
+2. Use `assess_focus` and high-res eye inspection (`cull` 864 px or 1:1 `get_photo_detail`) on candidate shots.
+   - **Zero tolerance for missed eye focus**: Even a hilarious or adorable expression is rejected (`2★ + reject`) if focus lands on the hand, nose, ears, or wrapper instead of the pet's eyes.
+   - **Mandatory high-res eye-focus verification**: NEVER award **5 Stars** from small contact-sheet tiles alone.
+
+### Pass 2 — Creative Selection, Strict Deduplication & Composite Pairs (纯审美、严格去重与合成保护)
+3. **Cluster only focus-verified photos**: Use `find_duplicate_groups` or export thumbnails via `get_photo_preview_files` to stitch labeled contact sheets of sharp bursts (1–3 s gap) for side-by-side comparison.
+4. **Strict deduplication**: Avoid keeping multiple near-identical frames from the same pose/angle (reduces client/editing decision fatigue). Default to keeping **1 best frame** as `pick` per burst cluster and downgrading or rejecting redundant frames.
+5. **Composite-pair protection**: For multi-pet or action bursts where two frames each nail a different pet's expression/focus and can be merged (head-swap/composite) in Photoshop, keep **both** as `pick` with **Blue label (`blue`)** and keyword `composite-pair` so deduplication does not discard either half.
+6. Evaluate remaining sharp frames strictly against **commercial pet photography delivery standards**:
    - **Cleanliness & commercial framing**: Penalize intrusive human hands/bodies/pajamas, floor clutter (lens caps, tissues, spare wrappers), distracting bright background objects, or clipped paws/ears.
-   - **Multi-pet DoF check**: Flag when shallow depth of field leaves the second pet noticeably out of focus (downgrade from 5★ hero to 4★ social/editorial).
+   - **Multi-pet DoF check**: Flag when shallow depth of field leaves the second pet noticeably out of focus (downgrade from 5★ hero to 4★ social/editorial, unless paired as `composite-pair`).
    - **Commercial value**: Prioritize sharp catchlights, natural/appealing expression or product palatability, clean product/brand visibility (for brand shoots), and low retouching overhead.
-4. Write results via `set_rating_and_flag`, `set_color_label`, and `set_keywords`:
+7. Write results via `set_rating_and_flag`, `set_color_label`, and `set_keywords`:
    - **5 Stars + Pick (商业级主图交付 / Commercial Hero)**: Razor-sharp eye focus + catchlights + strong commercial appeal + clean framing (zero or minimal 10-second edge cleanup).
    - **4 Stars + Pick (社交/种草优质配图 / Strong Editorial)**: Sharp primary pet eyes + strong expression, with minor commercial compromises (e.g., secondary pet OOF, busy background color, or moderate cleanup needed).
    - **3 Stars + Pick (可用备选 / Backup)**: Technically acceptable backup or tighter/less expressive burst frame.
    - **2 Stars + Reject (商业淘汰 / Reject)**: Soft/missed eye focus, motion blur, heavy distractions/clutter (lens caps, messy wrappers, intrusive hands/pajamas), eyes shut, or redundant burst frames.
-   - **Purple label (`purple`)**: 4–5★ keepers that require spot/clutter removal (spare wrappers, tissues, food crumbs, leash, tear stains) before final delivery.
+   - **Purple label (`purple`)**: 4–5★ keepers that require single-frame spot/clutter removal (spare wrappers, tissues, food crumbs, leash, tear stains) before final delivery.
+   - **Blue label (`blue`) + keyword `composite-pair`**: Paired frames kept intentionally for Photoshop head-swap / multi-pet compositing.
+8. **Clean LrC review tip**: After writing flags, remind the user they can enable **Flagged (`pick`)** only (or `5★`) in Lightroom's bottom filter bar to hide all Rejected/Unflagged shots for an instant, clutter-free review.
 
 ---
 
 ## Stage 2: RAW Coat-Safe Global Develop (RAW 毛发保护全局调色)
 
-Inspect previews + histogram/EXIF before writing `set_develop_settings`:
+Inspect previews + histogram/EXIF before writing `set_develop_settings` (if Stage 0 baseline sync was run, refine per-photo `Blacks2012`, coat texture, denoise, and background color balance here):
 
 - **White Balance (RAW)**: Neutralize indoor yellow/green casts so white fur stays clean white and black fur stays neutral dark (not muddy brown/blue).
 - **Black / Dark Fur (黑猫、黑柴、拉布拉多等)**:
@@ -82,14 +104,16 @@ On Windows, the user imports new RAW photos with the `AI_Init_Masks` preset (whi
 ## Stage 4: Verification & Multi-Channel Export (预览复查与批量导出)
 
 1. Fetch updated previews (`get_photo_previews` or `render_photo` if open in Develop) to visually verify coat detail, color neutrality, and mask blending.
-2. Report a concise before/after summary and highlight any purple-labeled photos that need Photoshop retouching.
-3. When the user approves, export via `export_photos` using their chosen preset (`list_export_presets`).
+2. Report a concise before/after summary and highlight any **purple-labeled** (clutter cleanup) or **blue-labeled** (`composite-pair`) photos that need Photoshop retouching.
+3. When the user approves, export via `export_photos` using their chosen preset (`list_export_presets`), or match one of two standard handoff profiles:
+   - **Photoshop / Retoucher Handoff (Lossless DNG)**: Format `DNG`, latest Camera Raw compatibility, **Lossy Compression unchecked**, **Embed Original Raw File checked** (retains full RAW latitude and non-destructive edits).
+   - **Finished Delivery (JPEG)**: Format `JPEG`, Quality `100`, Color Space `sRGB`, no resize (or channel-specific crop), `300 ppi`, Output Sharpening for Screen (`Low` or `Medium`).
 
 ---
 
 ## Stage 5: Photoshop Commercial Retouching & Cleanup (`photoshop-mcp-imt`)
 
-For **purple-labeled** keepers (or any photo handed off from LrC via **Edit in Photoshop**):
+For **purple-labeled** keepers (single-frame cleanup), **blue-labeled (`composite-pair`)** pairs (head-swap / multi-pet compositing), or any photo handed off from LrC via **Edit in Photoshop** / lossless DNG:
 
 1. **Preserve the pet 100%**: NEVER use Generative Fill or aggressive smoothing on the pet's face, eyes, markings, or coat pattern. Only touch background distractions, floor clutter, and tiny localized blemishes.
 2. **Commercial cleanup targets**:
